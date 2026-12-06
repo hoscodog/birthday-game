@@ -332,6 +332,7 @@ $('intro').addEventListener('click', () => {
   if ($('intro-stage-1').classList.contains('hidden')) return;
   audio.init();
   audio.beep(3);
+  audio.introTheme();
   $('intro-stage-1').classList.add('hidden');
   $('intro-stage-2').classList.remove('hidden');
   typeLines(PAGE_LINES, $('page-lines'), () => {
@@ -351,6 +352,7 @@ function begin(useSave) {
   }
   persist();
   audio.init();
+  audio.stopIntroTheme(1.5);
   audio.startAmbient();
   $('intro').classList.add('gone');
   setTimeout(() => $('intro').classList.add('hidden'), 1600);

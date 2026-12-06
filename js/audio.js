@@ -26,7 +26,7 @@ export function init() {
 
 function ok() { return !!ac; }
 
-function noise({ dur = 0.3, type = 'bandpass', freq = 1000, q = 1, gain = 0.3, attack = 0.01, release = 0.15, when = 0, sweepTo = null } = {}) {
+function noise({ dur = 0.3, type = 'bandpass', freq = 1000, q = 1, gain = 0.3, attack = 0.01, release = 0.15, when = 0, sweepTo = null, dest = null } = {}) {
   if (!ok()) return;
   const t = ac.currentTime + when;
   const src = ac.createBufferSource();
@@ -42,12 +42,12 @@ function noise({ dur = 0.3, type = 'bandpass', freq = 1000, q = 1, gain = 0.3, a
   g.gain.linearRampToValueAtTime(gain, t + attack);
   g.gain.setValueAtTime(gain, t + Math.max(attack, dur - release));
   g.gain.linearRampToValueAtTime(0, t + dur);
-  src.connect(f).connect(g).connect(master);
+  src.connect(f).connect(g).connect(dest || master);
   src.start(t, Math.random());
   src.stop(t + dur + 0.05);
 }
 
-function tone({ freq = 440, type = 'sine', dur = 0.2, gain = 0.2, attack = 0.005, when = 0, to = null } = {}) {
+function tone({ freq = 440, type = 'sine', dur = 0.2, gain = 0.2, attack = 0.005, when = 0, to = null, dest = null } = {}) {
   if (!ok()) return;
   const t = ac.currentTime + when;
   const o = ac.createOscillator();
@@ -58,7 +58,7 @@ function tone({ freq = 440, type = 'sine', dur = 0.2, gain = 0.2, attack = 0.005
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(gain, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(master);
+  o.connect(g).connect(dest || master);
   o.start(t);
   o.stop(t + dur + 0.05);
 }
@@ -275,4 +275,161 @@ export function happyBirthday() {
     tone({ freq: f * 2, type: 'sine', dur: 0.3, gain: 0.02, when: w });
     w += d * beat;
   });
+}
+
+/* ---------- start-screen theme ---------- */
+// Hospital horror: a low drone, a heart monitor that speeds up, stutters and flatlines,
+// ragged breathing, and things half-heard down the hall. Everything runs through introBus
+// so stopIntroTheme() can fade the lot out at once.
+
+let introBus = null;
+let introNodes = [];
+let introTimers = new Set();
+
+function later(fn, ms) {
+  const id = setTimeout(() => { introTimers.delete(id); if (introBus) fn(); }, ms);
+  introTimers.add(id);
+}
+
+function flatline(secs) {
+  const t = ac.currentTime;
+  const o = ac.createOscillator();
+  o.type = 'sine';
+  o.frequency.value = 960;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.045, t + 0.01);
+  g.gain.setValueAtTime(0.045, t + secs - 1.5);
+  g.gain.linearRampToValueAtTime(0, t + secs);
+  o.connect(g).connect(introBus);
+  o.start(t);
+  o.stop(t + secs + 0.05);
+}
+
+function monitorCycle() {
+  let beat = 0;
+  let gap = 860; // ~70 bpm
+  const total = 22 + Math.floor(Math.random() * 6);
+  const step = () => {
+    const k = beat / total; // 0 calm .. 1 crashing
+    const skip = k > 0.45 && Math.random() < k * 0.35; // dropped beats once it goes wrong
+    if (!skip) {
+      const f = 960 * (1 - k * 0.06 * Math.random());
+      tone({ freq: f, to: k > 0.6 ? f * 0.82 : null, type: 'sine', dur: 0.14, gain: 0.05, dest: introBus });
+      tone({ freq: f * 1.5, type: 'sine', dur: 0.06, gain: 0.006 * (1 - k), dest: introBus });
+    }
+    beat++;
+    if (beat >= total) {
+      // Flatline, then dead air, then a sharp gasp and it starts again.
+      later(() => {
+        flatline(5.5);
+        later(() => {
+          noise({ dur: 0.5, type: 'bandpass', freq: 900, q: 2, gain: 0.09, attack: 0.03, release: 0.3, sweepTo: 1400, dest: introBus });
+          later(monitorCycle, 1400);
+        }, 9000);
+      }, gap);
+      return;
+    }
+    if (k > 0.35) gap = Math.max(300, gap * 0.92);
+    const jitter = k > 0.5 ? (Math.random() - 0.5) * gap * 0.6 * k : 0;
+    later(step, gap + jitter);
+  };
+  step();
+}
+
+function breathe() {
+  const ragged = Math.random() < 0.3;
+  noise({ dur: 1.3, type: 'bandpass', freq: 520, q: 1.4, gain: 0.05, attack: 0.7, release: 0.5, sweepTo: 650, dest: introBus });
+  if (ragged) {
+    [1.4, 1.65, 1.9].forEach((w) => noise({ dur: 0.22, type: 'bandpass', freq: 420, q: 1.4, gain: 0.05, attack: 0.05, release: 0.12, when: w, dest: introBus }));
+  } else {
+    noise({ dur: 1.6, type: 'bandpass', freq: 400, q: 1.4, gain: 0.045, attack: 0.15, release: 1.1, when: 1.5, sweepTo: 300, dest: introBus });
+  }
+  later(breathe, 3800 + Math.random() * 1800);
+}
+
+function overheadPage() {
+  // A ding-dong chime slightly out of tune, then a muffled voice nobody can make out.
+  tone({ freq: 659 * 0.97, type: 'triangle', dur: 1.0, gain: 0.03, dest: introBus });
+  tone({ freq: 523 * 0.96, type: 'triangle', dur: 1.4, gain: 0.03, when: 0.5, dest: introBus });
+  let w = 1.4;
+  for (let i = 0; i < 9; i++) {
+    const d = 0.1 + Math.random() * 0.18;
+    noise({ dur: d, type: 'bandpass', freq: 500 + Math.random() * 900, q: 7, gain: 0.05, attack: 0.02, release: d * 0.5, when: w, dest: introBus });
+    w += d + (Math.random() < 0.25 ? 0.3 : 0.05);
+  }
+}
+
+function hallRattle() {
+  for (let i = 0; i < 20; i++) {
+    const vol = Math.sin((i / 19) * Math.PI) * 0.05;
+    noise({ dur: 0.05, type: 'bandpass', freq: 1500 + Math.random() * 900, q: 6, gain: vol, when: i * 0.14, dest: introBus });
+  }
+}
+
+function hallWhisper() {
+  noise({ dur: 2.8, type: 'bandpass', freq: 1500, q: 6, gain: 0.06, attack: 1.0, release: 1.3, sweepTo: 800, dest: introBus });
+}
+
+function texture() {
+  const pick = [overheadPage, hallRattle, hallWhisper, hallWhisper][Math.floor(Math.random() * 4)];
+  pick();
+  later(texture, 6000 + Math.random() * 4000);
+}
+
+export function introTheme() {
+  if (!ok() || introBus) return;
+  const t = ac.currentTime;
+  introBus = ac.createGain();
+  introBus.gain.setValueAtTime(0, t);
+  introBus.gain.linearRampToValueAtTime(1, t + 3);
+  introBus.connect(master);
+
+  // Bed: two detuned low saws that beat against each other, plus a faint tritone above.
+  const f = ac.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = 170;
+  f.Q.value = 4;
+  const lfo = ac.createOscillator();
+  const lfoGain = ac.createGain();
+  lfo.frequency.value = 0.05;
+  lfoGain.gain.value = 70;
+  lfo.connect(lfoGain).connect(f.frequency);
+  const bed = ac.createGain();
+  bed.gain.value = 0.07;
+  f.connect(bed).connect(introBus);
+  introNodes = [lfo];
+  [41.2, 41.7].forEach((fr) => {
+    const o = ac.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = fr;
+    o.connect(f);
+    introNodes.push(o);
+  });
+  const tri = ac.createOscillator();
+  const triG = ac.createGain();
+  tri.frequency.value = 41.2 * Math.SQRT2 * 2;
+  triG.gain.value = 0.012;
+  tri.connect(triG).connect(introBus);
+  introNodes.push(tri);
+  introNodes.forEach((n) => n.start(t));
+
+  later(monitorCycle, 1500);
+  later(breathe, 2500);
+  later(texture, 7000);
+}
+
+export function stopIntroTheme(secs = 1.5) {
+  if (!ok() || !introBus) return;
+  introTimers.forEach(clearTimeout);
+  introTimers.clear();
+  const t = ac.currentTime;
+  const bus = introBus;
+  bus.gain.cancelScheduledValues(t);
+  bus.gain.setValueAtTime(bus.gain.value, t);
+  bus.gain.linearRampToValueAtTime(0, t + secs);
+  introNodes.forEach((n) => n.stop(t + secs + 0.1));
+  introNodes = [];
+  introBus = null;
+  setTimeout(() => bus.disconnect(), (secs + 0.5) * 1000);
 }

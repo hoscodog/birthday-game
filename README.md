@@ -25,7 +25,8 @@ index.html            page, HUD, dialog and modal containers
 css/style.css         all styling
 js/main.js            game state, render loop, flashlight, input, room switching, intro
 js/ui.js              dialog box, keypad, ordered-steps puzzle, poem pages, journal, fades
-js/audio.js           all sound, generated with the Web Audio API (no audio files)
+js/audio.js           all sound, generated with the Web Audio API (no audio files),
+                      including the start-screen theme (introTheme)
 js/draw.js            canvas helpers, the crocheted jellyfish, Dio
 js/poems.js           the poem, split into pages
 js/scenes/scrub.js    room 1: scrub room
